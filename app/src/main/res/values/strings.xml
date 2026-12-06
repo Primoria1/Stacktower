@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tap_desc">Lets StackBot tap the screen to drop blocks. It does not read any screen content.</string>
+</resources>
