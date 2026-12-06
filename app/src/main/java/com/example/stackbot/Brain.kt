@@ -27,6 +27,8 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
     private var oldL = 0
     private var oldR = 0
     private var vTap = 0.0
+    private var taps = 0
+    @Volatile var status = "waiting for frames"
 
     private fun now() = System.nanoTime() / 1e9
 
@@ -59,7 +61,7 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
         for (y in y0 until y1) {
             if (L[y] >= 0) { run++; if (run == 3) { top = y - 2; break } } else run = 0
         }
-        if (top < 0) { hist.clear(); return }
+        if (top < 0) { hist.clear(); status = "no block found (taps=$taps)"; return }
         val m = top + 2
         val mx = L[m]
 
@@ -80,7 +82,7 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
 
         // 4. Tower top block.
         val br = top + bh + 2
-        if (br >= y1 || L[br] < 0) return
+        if (br >= y1 || L[br] < 0) { status = "slider at row $top, no tower below it (h=$bh)"; return }
         val bx = L[br]
         val bR = R[br]
 
@@ -110,7 +112,10 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
         }
         hist.add(doubleArrayOf(t, mx.toDouble()))
         if (hist.size > 10) hist.removeAt(0)
-        if (hist.size < 4 || pending || t < cooldownUntil) return
+        if (hist.size < 4 || pending || t < cooldownUntil) {
+            status = "tracking slider x=$mx tower x=$bx n=${hist.size} taps=$taps"
+            return
+        }
 
         // 7. Fit speed, predict alignment time, schedule the tap.
         val n = hist.size
@@ -124,6 +129,7 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
         }
         if (den < 1e-9) return
         val v = num / den
+        status = "v=${v.toInt()} lat=${(latency * 1000).toInt()}ms x=$mx tower=$bx taps=$taps"
         if (abs(v) < gw * 0.2) return
         val xNow = mxm + v * (t - mt)
         val dt = (bx - xNow) / v
@@ -136,6 +142,7 @@ class Brain(private val handler: Handler, private val doTap: () -> Unit) {
         val tapT = now() + delay
         handler.postDelayed({
             doTap()
+            taps++
             pending = false
             oldL = bx; oldR = bR; vTap = v
             measureAt = tapT + latency + 0.45

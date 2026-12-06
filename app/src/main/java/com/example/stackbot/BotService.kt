@@ -55,6 +55,16 @@ class BotService : Service() {
         val brain = Brain(handler) {
             TapService.inst?.tap(w / 2f, h * 0.75f)
         }
+        // Live status in the notification so you can see what the bot sees.
+        val ticker = object : Runnable {
+            override fun run() {
+                if (closed) return
+                val nm = getSystemService(NotificationManager::class.java)
+                nm.notify(1, buildNotification(brain.status))
+                handler.postDelayed(this, 700)
+            }
+        }
+        handler.postDelayed(ticker, 700)
 
         val r = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2)
         reader = r
@@ -86,22 +96,28 @@ class BotService : Service() {
         nm.createNotificationChannel(
             NotificationChannel("bot", "StackBot", NotificationManager.IMPORTANCE_LOW)
         )
-        val pi = PendingIntent.getService(
-            this, 0, Intent(this, BotService::class.java).setAction(STOP),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        @Suppress("DEPRECATION")
-        val n = Notification.Builder(this, "bot")
-            .setContentTitle("StackBot is running")
-            .setContentText("Use Stop to end")
-            .setSmallIcon(android.R.drawable.ic_media_play)
-            .addAction(android.R.drawable.ic_media_pause, "Stop", pi)
-            .build()
+        val n = buildNotification("starting...")
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
         } else {
             startForeground(1, n)
         }
+    }
+
+    private fun buildNotification(text: String): Notification {
+        val pi = PendingIntent.getService(
+            this, 0, Intent(this, BotService::class.java).setAction(STOP),
+            PendingIntent.FLAG_IMMUTABLE
+        )
+        @Suppress("DEPRECATION")
+        return Notification.Builder(this, "bot")
+            .setContentTitle("StackBot")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .addAction(android.R.drawable.ic_media_pause, "Stop", pi)
+            .setOnlyAlertOnce(true)
+            .build()
     }
 
     private fun shutdown() {
